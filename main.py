@@ -39,9 +39,13 @@ def on_batch(state: makefun_bars.BarsState, batch: dict) -> list:
     
     orders = []
     
-    # Update history from batch bars
+    # Update history from batch bars (guard duplicate symbols per batch)
+    seen_this_batch = set()
     for bar in batch["bars"]:
         sym = bar["symbol"]
+        if sym in seen_this_batch:
+            continue  # skip duplicate bars in same batch
+        seen_this_batch.add(sym)
         if sym not in history:
             history[sym] = []
         history[sym].append(int(bar["c"]))
@@ -184,6 +188,12 @@ def on_batch(state: makefun_bars.BarsState, batch: dict) -> list:
             if buy_size < MIN_NOTIONAL:
                 continue
             
+            # Skip if impact would exceed 150 bps (guard excessive slippage)
+            if hasattr(state, "impact_bps"):
+                impact = state.impact_bps(sym, buy_size)
+                if impact is not None and impact > 150:
+                    continue
+            
             orders.append({
                 "side": "buy",
                 "symbol": sym,
@@ -248,6 +258,12 @@ def on_batch(state: makefun_bars.BarsState, batch: dict) -> list:
             
             if buy_size < MIN_NOTIONAL:
                 continue
+            
+            # Skip if impact would exceed 150 bps (guard excessive slippage)
+            if hasattr(state, "impact_bps"):
+                impact = state.impact_bps(sym, buy_size)
+                if impact is not None and impact > 150:
+                    continue
             
             orders.append({
                 "side": "buy",
